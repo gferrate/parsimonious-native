@@ -1,0 +1,20 @@
+[package]
+name = "parsimonious-native"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "A native matching engine for the parsimonious PEG parser"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+rustc-hash = "2"
+stacker = "0.1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
