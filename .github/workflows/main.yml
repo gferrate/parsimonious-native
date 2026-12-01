@@ -1,0 +1,158 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  MATURIN_VERSION: v1.16.0
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ['3.10', '3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and install in development mode
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest hypothesis
+
+      - name: Native-vs-Parsimonious equivalence tests
+        run: pytest --tb=native
+
+      - name: Parsimonious's own test suite, run natively
+        run: pytest --tb=native -p tests.upstream_plugin --pyargs parsimonious.tests
+
+      - name: Thorough property-based equivalence
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        run: pytest --tb=native --hypothesis-profile=thorough tests/test_native_properties.py
+
+  rust:
+    name: Rust formatting, lints and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --release --all-targets -- -D warnings
+      - name: cargo test
+        run: |
+          export PYO3_PYTHON="$(which python)"
+          export LD_LIBRARY_PATH="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          cargo test --release
+
+  wheels:
+    name: Wheel for ${{ matrix.os }} ${{ matrix.target }} ${{ matrix.manylinux }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64, manylinux: auto }
+          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto }
+          - { os: ubuntu-latest, target: x86_64, manylinux: musllinux_1_2 }
+          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: musllinux_1_2 }
+          - { os: macos-latest, target: aarch64 }
+          - { os: macos-latest, target: x86_64 }
+          - { os: windows-latest, target: x64 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build an abi3 wheel (one per platform, for Python 3.10+)
+        uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.target }}-${{ matrix.manylinux || 'native' }}
+          path: dist
+
+  wheel-test:
+    name: Test the ${{ matrix.artifact }} wheel on Python ${{ matrix.python-version }}
+    needs: wheels
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The abi3 floor and the newest Python, plus the other operating systems.
+          - { os: ubuntu-latest, artifact: wheel-ubuntu-latest-x86_64-auto, python-version: '3.10' }
+          - { os: ubuntu-latest, artifact: wheel-ubuntu-latest-x86_64-auto, python-version: '3.13' }
+          - { os: ubuntu-24.04-arm, artifact: wheel-ubuntu-24.04-arm-aarch64-auto, python-version: '3.13' }
+          - { os: macos-latest, artifact: wheel-macos-latest-aarch64-native, python-version: '3.13' }
+          - { os: windows-latest, artifact: wheel-windows-latest-x64-native, python-version: '3.10' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+      - name: Install the wheel and run the tests against it
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install dist/*.whl pytest hypothesis
+          python -c "import parsimonious_native as p; assert 'site-packages' in p.__file__, p.__file__"
+          pytest --tb=native
+          pytest --tb=native -p tests.upstream_plugin --pyargs parsimonious.tests
+
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist
+
+  publish:
+    name: Publish to PyPI
+    # Runs only for version tags (vX.Y.Z), after everything above passed. Uses PyPI trusted
+    # publishing: configure a publisher for this repository, workflow and environment on
+    # pypi.org first; no token is stored here.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, rust, wheels, wheel-test, sdist]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
