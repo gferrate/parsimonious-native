@@ -33,14 +33,15 @@ jobs:
           python -m pip install -e . pytest hypothesis
 
       - name: Native-vs-Parsimonious equivalence tests
-        run: pytest --tb=native
+        run: python -m pytest --tb=native
 
       - name: Parsimonious's own test suite, run natively
-        run: pytest --tb=native -p tests.upstream_plugin --pyargs parsimonious.tests
+        # python -m puts the repository on sys.path, so the tests.upstream_plugin plugin imports.
+        run: python -m pytest --tb=native -p tests.upstream_plugin --pyargs parsimonious.tests
 
       - name: Thorough property-based equivalence
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
-        run: pytest --tb=native --hypothesis-profile=thorough tests/test_native_properties.py
+        run: python -m pytest --tb=native --hypothesis-profile=thorough tests/test_native_properties.py
 
   rust:
     name: Rust formatting, lints and unit tests
@@ -69,7 +70,9 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: x86_64, manylinux: auto }
-          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto }
+          # maturin can't be installed inside the manylinux aarch64 container, so this one
+          # cross-links with zig against glibc 2.28 instead.
+          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto, zig: true }
           - { os: ubuntu-latest, target: x86_64, manylinux: musllinux_1_2 }
           - { os: ubuntu-24.04-arm, target: aarch64, manylinux: musllinux_1_2 }
           - { os: macos-latest, target: aarch64 }
@@ -81,12 +84,20 @@ jobs:
         with:
           python-version: '3.13'
       - name: Build an abi3 wheel (one per platform, for Python 3.10+)
+        if: ${{ !matrix.zig }}
         uses: PyO3/maturin-action@v1
         with:
           maturin-version: ${{ env.MATURIN_VERSION }}
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           args: --release --out dist
+      - uses: dtolnay/rust-toolchain@stable
+        if: ${{ matrix.zig }}
+      - name: Build an abi3 wheel with zig (manylinux_2_28)
+        if: ${{ matrix.zig }}
+        run: |
+          python -m pip install "maturin==${MATURIN_VERSION#v}" ziglang
+          maturin build --release --out dist --zig --compatibility manylinux_2_28
       - uses: actions/upload-artifact@v4
         with:
           name: wheel-${{ matrix.os }}-${{ matrix.target }}-${{ matrix.manylinux || 'native' }}
@@ -121,8 +132,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install dist/*.whl pytest hypothesis
           python -c "import parsimonious_native as p; assert 'site-packages' in p.__file__, p.__file__"
-          pytest --tb=native
-          pytest --tb=native -p tests.upstream_plugin --pyargs parsimonious.tests
+          python -m pytest --tb=native
+          python -m pytest --tb=native -p tests.upstream_plugin --pyargs parsimonious.tests
 
   sdist:
     name: Source distribution

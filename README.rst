@@ -103,9 +103,9 @@ Development
     $ python -m venv .venv && source .venv/bin/activate
     $ pip install maturin pytest hypothesis
     $ maturin develop --release
-    $ pytest                                                   # equivalence tests
-    $ pytest -p tests.upstream_plugin --pyargs parsimonious.tests  # Parsimonious's suite, natively
-    $ pytest --hypothesis-profile=thorough tests/test_native_properties.py
+    $ python -m pytest                                         # equivalence tests
+    $ python -m pytest -p tests.upstream_plugin --pyargs parsimonious.tests  # Parsimonious's suite, natively
+    $ python -m pytest --hypothesis-profile=thorough tests/test_native_properties.py
     $ python -m benchmarks.bench_engines
 
 The equivalence tests run every case on both engines and compare trees and

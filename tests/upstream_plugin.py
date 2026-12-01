@@ -1,6 +1,6 @@
 """Pytest plugin that runs parsimonious's own test suite with the native engine enabled:
 
-    pytest -p tests.upstream_plugin --pyargs parsimonious.tests
+    python -m pytest -p tests.upstream_plugin --pyargs parsimonious.tests
 """
 
 import pytest
