@@ -1,0 +1,40 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "parsimonious-native"
+version = "0.1.0"
+description = "A native matching engine for the parsimonious PEG parser, switched on at runtime"
+readme = "README.rst"
+license = {text = "MIT"}
+authors = [{name = "Gabriel Ferrate"}]
+requires-python = ">=3.10"
+dependencies = ["parsimonious>=0.11,<0.12", "regex>=2022.3.15"]
+keywords = ["parse", "parser", "parsing", "peg", "packrat", "grammar", "parsimonious"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Text Processing :: General",
+]
+urls = {Homepage = "https://github.com/gferrate/parsimonious-native"}
+
+[project.optional-dependencies]
+testing = ["pytest", "hypothesis"]
+
+[tool.maturin]
+module-name = "parsimonious_native._native"
+python-source = "python"
+include = [{ path = "LICENSE", format = "sdist" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
