@@ -4,7 +4,7 @@ parsimonious-native
 
 A native matching engine for `Parsimonious <https://github.com/erikrose/parsimonious>`_,
 the PEG parser for Python, written in Rust. Switch it on at runtime and the same
-grammars parse about 2–3× faster, with exactly the same results.
+grammars parse 2–3× faster, with exactly the same results.
 
 It came out of parser bottlenecks we hit in production at Datadog, where
 Parsimonious runs in a high-throughput service and parsing showed up as a large
@@ -17,9 +17,10 @@ Install
 
     $ pip install parsimonious-native
 
-Wheels are prebuilt for CPython 3.10 and newer on Linux (glibc and musl, x86-64
-and ARM64), macOS (Apple silicon and Intel) and Windows (x64), so they need no
-compiler. Building from source needs a Rust toolchain (https://rustup.rs).
+It needs CPython 3.12 or newer. Wheels are prebuilt for Linux (glibc 2.28+ and
+musl, x86-64 and ARM64), so they need no compiler. On other platforms pip builds
+it from source, which needs a Rust toolchain (https://rustup.rs); only Linux is
+tested.
 
 It works with Parsimonious 0.11.
 
@@ -81,19 +82,22 @@ Median parse times for valid documents, from ``python -m benchmarks.bench_engine
 ==========  ==============  ============  ===========  =======
 Grammar     Input           Parsimonious  Native       Speedup
 ==========  ==============  ============  ===========  =======
-arithmetic  153 chars       1.06 ms       388 µs       2.7x
-arithmetic  107,750 chars   1.27 s        513 ms       2.5x
-csv         102,374 chars   240 ms        121 ms       2.0x
-ini         5,134 chars     15.7 ms       6.98 ms      2.2x
-json        113 chars       355 µs        141 µs       2.5x
-json        106,713 chars   354 ms        193 ms       1.8x
-sexpr       103,297 chars   508 ms        255 ms       2.0x
-sql         79 chars        184 µs        80 µs        2.3x
-url         34 chars        42 µs         20 µs        2.1x
+arithmetic  153 chars       1.07 ms       346 µs       3.1x
+arithmetic  107,750 chars   1.30 s        488 ms       2.7x
+csv         125 chars       187 µs        64 µs        2.9x
+csv         102,374 chars   247 ms        112 ms       2.2x
+ini         5,134 chars     15.2 ms       6.50 ms      2.3x
+json        113 chars       352 µs        125 µs       2.8x
+json        106,713 chars   368 ms        180 ms       2.0x
+sexpr       103,297 chars   523 ms        241 ms       2.2x
+sql         79 chars        185 µs        73 µs        2.5x
+url         34 chars        42 µs         18 µs        2.4x
 ==========  ==============  ============  ===========  =======
 
-Most of the remaining time goes into calling the ``regex`` module and creating
-the Python ``Node`` objects, which both engines pay alike.
+What's left is mostly Python work both engines share: each regex attempt calls
+the ``regex`` module (about 0.6 µs for the match itself, 0.9 µs including the
+call from Rust), and each node of the parse tree is a Python object (about
+0.37 µs to create and fill).
 
 Development
 ===========
@@ -113,6 +117,11 @@ errors exactly: hand-written cases, property-based tests over random grammars,
 text and positions, and realistic grammars (JSON, arithmetic, INI, CSV,
 S-expressions, SQL, URLs) over generated and mutated documents.
 
+CI runs all of that on Python 3.12 and 3.13 (plus the thorough property
+profile), Parsimonious's own test suite with the native engine enabled, the
+Rust lints and unit tests, and installs each built wheel to run the tests
+against it. Version tags publish the wheels and sdist to PyPI.
+
 The Python package lives in ``python/parsimonious_native`` and the Rust crate in
 ``src``. ``cargo test`` runs the Rust unit tests. They link against libpython, so
 point them at an interpreter built with a shared library::
@@ -120,6 +129,14 @@ point them at an interpreter built with a shared library::
     $ export PYO3_PYTHON=$(which python)
     $ export LD_LIBRARY_PATH=$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
     $ cargo test --release
+
+Changelog
+=========
+
+0.1.0
+  * First release: a native engine for Parsimonious 0.11, switched on with
+    ``enable()``. CPython 3.12+, wheels for Linux (glibc and musl, x86-64 and
+    ARM64).
 
 License
 =======
