@@ -20,6 +20,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ['3.10', '3.11', '3.12', '3.13']
+        # macOS runners are scarce; the abi3 floor and the newest Python are enough there.
+        exclude:
+          - { os: macos-latest, python-version: '3.11' }
+          - { os: macos-latest, python-version: '3.12' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -81,8 +85,8 @@ jobs:
             target: aarch64
             manylinux: musllinux_1_2
             zig: { rust-target: aarch64-unknown-linux-musl, compatibility: musllinux_1_2 }
-          - { os: macos-latest, target: aarch64 }
-          - { os: macos-latest, target: x86_64 }
+          # One universal2 wheel covers Apple silicon and Intel Macs, on a single runner.
+          - { os: macos-latest, target: universal2-apple-darwin }
           - { os: windows-latest, target: x64 }
     steps:
       - uses: actions/checkout@v5
@@ -123,7 +127,7 @@ jobs:
           - { os: ubuntu-latest, artifact: wheel-ubuntu-latest-x86_64-auto, python-version: '3.10' }
           - { os: ubuntu-latest, artifact: wheel-ubuntu-latest-x86_64-auto, python-version: '3.13' }
           - { os: ubuntu-24.04-arm, artifact: wheel-ubuntu-24.04-arm-aarch64-auto, python-version: '3.13' }
-          - { os: macos-latest, artifact: wheel-macos-latest-aarch64-native, python-version: '3.13' }
+          - { os: macos-latest, artifact: wheel-macos-latest-universal2-apple-darwin-native, python-version: '3.13' }
           - { os: windows-latest, artifact: wheel-windows-latest-x64-native, python-version: '3.10' }
     steps:
       - uses: actions/checkout@v5
