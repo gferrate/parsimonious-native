@@ -210,8 +210,8 @@ impl CompiledGrammar {
         root: u32,
         offsets: &Offsets,
     ) -> PyResult<Bound<'py, PyAny>> {
-        // Fill the slots directly rather than running Node.__init__ for every node.
-        let object_new = py.get_type::<PyAny>().getattr(intern!(py, "__new__"))?;
+        // Allocate and fill the slots directly rather than calling Node(...) (or object.__new__)
+        // through Python for every node.
         let (a_expr, a_text, a_start, a_end, a_children, a_match) = (
             intern!(py, "expr"),
             intern!(py, "full_text"),
@@ -238,7 +238,7 @@ impl CompiledGrammar {
                 );
                 continue;
             }
-            let node = object_new.call1((self.node_classes[rec.expr as usize].bind(py),))?;
+            let node = allocate(self.node_classes[rec.expr as usize].bind(py))?;
             let children = PyList::new(
                 py,
                 kids.iter()
@@ -255,6 +255,17 @@ impl CompiledGrammar {
             built[n as usize] = Some(node);
         }
         Ok(built[root as usize].take().expect("root is built"))
+    }
+}
+
+/// A new, empty instance of `cls` (a plain Python class with `__slots__` and no `__new__`), as
+/// `object.__new__(cls)` would create.
+fn allocate<'py>(cls: &Bound<'py, PyType>) -> PyResult<Bound<'py, PyAny>> {
+    // SAFETY: `cls` is a valid type object; PyType_GenericAlloc returns a new reference or NULL
+    // with an exception set.
+    unsafe {
+        let raw = pyo3::ffi::PyType_GenericAlloc(cls.as_ptr().cast(), 0);
+        Bound::from_owned_ptr_or_err(cls.py(), raw)
     }
 }
 
